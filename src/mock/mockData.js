@@ -338,6 +338,9 @@ export const mockBatches = [
     createdAt: minutesAgo(27),
     scannedAt: minutesAgo(25),
     cancelledAt: null,
+    riderName: "สมชาย ใจดี",
+    riderPhone: "0891112233",
+    isClaimed: true,
   },
   {
     batchId: 2,
@@ -348,6 +351,9 @@ export const mockBatches = [
     createdAt: minutesAgo(107),
     scannedAt: minutesAgo(105),
     cancelledAt: null,
+    riderName: "วิชัย รักดี",
+    riderPhone: "0865554433",
+    isClaimed: true,
   },
 ];
 
@@ -668,12 +674,20 @@ const STEP_COUNT = {
   cancelled: 1,
 };
 
+const getRiderBy = (batch) => {
+  if (!batch.riderName) return "คนส่ง";
+  return `คนส่ง ${batch.riderName} โทร ${batch.riderPhone}`;
+};
+
 const getLogBy = (order, status) => {
   if (status === "paid") return "ระบบตรวจสลิป";
   if (status === "cancelled" && order.cancelReason.includes("15 นาที")) {
     return "ระบบ";
   }
-  if (["delivering", "completed"].includes(status)) return "คนส่ง";
+  if (["delivering", "completed"].includes(status)) {
+    const batch = mockBatches.find((b) => b.batchId === order.batchId);
+    return batch ? getRiderBy(batch) : "คนส่ง";
+  }
   return "ร้าน";
 };
 
@@ -1472,16 +1486,22 @@ export const getBatchByToken = (token) => {
 export const fetchSaveDelivery = (payload) => {
   const batch = getBatchByToken(payload.token);
   const orders = mockOrders.filter((o) => batch.orderIds.includes(o.orderId));
-  if (payload.actionType === "scan") {
-    if (batch.scannedAt || batch.status !== "active") return { success: true };
+  if (payload.actionType === "claim") {
+    if (batch.scannedAt || batch.status !== "active") {
+      return { success: false, message: "รอบส่งนี้มีคนรับไปแล้ว" };
+    }
     batch.scannedAt = new Date().toISOString();
+    batch.riderName = payload.name;
+    batch.riderPhone = payload.phone;
+    batch.isClaimed = true;
+    const by = getRiderBy(batch);
     orders.forEach((o) => {
-      if (o.status === "ready") addStatusLog(o, "delivering", "คนส่ง");
+      if (o.status === "ready") addStatusLog(o, "delivering", by);
     });
   }
   if (payload.actionType === "deliver") {
     const order = orders.find((o) => o.orderId === payload.orderId);
-    addStatusLog(order, "completed", "คนส่ง");
+    addStatusLog(order, "completed", getRiderBy(batch));
     order.proofTakenAt = payload.takenAt;
     order.proofTimeSource = payload.timeSource;
     order.deliveryPhotoUrl = payload.photoUrl;

@@ -4,13 +4,14 @@ import { Button, Empty } from "antd";
 import { STATUS } from "@/components/StatusBadge";
 import CustomerLayout from "@/layouts/CustomerLayout";
 import {
-  fetchSaveDelivery,
   getBatchByToken,
-  mockCustomers,
+  loadBatch,
   mockOrders,
-  mockShop,
-} from "@/mock/mockData";
+} from "@/services/data";
+import withLoad from "@/utils/withLoad";
+
 import { formatTime } from "@/utils/format";
+import RiderClaim from "./riderClaim";
 
 const Jobs = () => {
   const navigate = useNavigate();
@@ -18,15 +19,16 @@ const Jobs = () => {
   const batch = getBatchByToken(token);
   const [tab, setTab] = useState("pending");
   const [orders, setOrders] = useState([]);
+  const [isClaimed, setIsClaimed] = useState(Boolean(batch?.isClaimed));
+  const needClaim = batch && !isClaimed;
 
   useEffect(() => {
-    if (!batch || batch.status === "cancelled") return;
-    fetchSaveDelivery({ actionType: "scan", token: token });
+    if (!batch || batch.status === "cancelled" || needClaim) return;
     const list = mockOrders.filter((o) => batch.orderIds.includes(o.orderId));
     setOrders(list);
     const hasPending = list.some((o) => o.status !== "completed");
     if (!hasPending) setTab("done");
-  }, [token]);
+  }, [token, needClaim]);
 
   if (!batch || batch.status === "cancelled") {
     return (
@@ -39,6 +41,24 @@ const Jobs = () => {
           }
         />
       </CustomerLayout>
+    );
+  }
+
+  if (needClaim && batch.scannedAt) {
+    return (
+      <CustomerLayout className="justify-center px-6">
+        <Empty description="รอบส่งนี้มีคนส่งรับไปแล้ว ติดต่อร้านถ้าต้องการรับแทน" />
+      </CustomerLayout>
+    );
+  }
+
+  if (needClaim) {
+    return (
+      <RiderClaim
+        batch={batch}
+        token={token}
+        onClaimed={() => setIsClaimed(true)}
+      />
     );
   }
 
@@ -62,9 +82,6 @@ const Jobs = () => {
   };
 
   const renderOrder = (order) => {
-    const customer = mockCustomers.find((c) => {
-      return c.customerId === order.customerId;
-    });
     const s = STATUS[order.status];
     return (
       <article
@@ -81,16 +98,20 @@ const Jobs = () => {
           </span>
         </div>
         <div className="flex flex-col gap-px">
-          <b className="text-[15px] font-semibold">{customer?.displayName}</b>
+          <b className="text-[15px] font-semibold">
+            {order.customerName || order.deliveryPhone}
+          </b>
           <span className="text-sm leading-[20.3px] text-ink-2">
             {order.deliveryAddress}
             {order.addressNote && ` · จุดสังเกต: ${order.addressNote}`}
           </span>
         </div>
         <div className="flex gap-2">
-          <span className="rounded-full bg-[#F3F2EF] px-2.5 py-1 text-[13px] text-ink-2">
-            {getItemCount(order)} รายการ
-          </span>
+          {order.items.length > 0 && (
+            <span className="rounded-full bg-[#F3F2EF] px-2.5 py-1 text-[13px] text-ink-2">
+              {getItemCount(order)} รายการ
+            </span>
+          )}
           <span className="rounded-full bg-[#F3F2EF] px-2.5 py-1 text-[13px] text-ink-2">
             จ่ายแล้ว
           </span>
@@ -114,7 +135,7 @@ const Jobs = () => {
             รอบส่ง {batch.batchCode}
           </h1>
           <span className="text-[13px] text-ink-2">
-            {mockShop.shopName}
+            {batch.shopName}
             {batch.scannedAt && ` · ออกส่ง ${formatTime(batch.scannedAt)}`}
           </span>
         </div>
@@ -154,4 +175,4 @@ const Jobs = () => {
   );
 };
 
-export default Jobs;
+export default withLoad(Jobs, ({ token }) => loadBatch(token));

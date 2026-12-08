@@ -11,10 +11,11 @@ import CustomerLayout from "@/layouts/CustomerLayout";
 import {
   getBatchByToken,
   getLog,
-  mockCustomers,
+  loadBatch,
   mockOrders,
-  mockShop,
-} from "@/mock/mockData";
+} from "@/services/data";
+import withLoad from "@/utils/withLoad";
+
 import { formatTime } from "@/utils/format";
 
 const JobDetail = () => {
@@ -32,9 +33,6 @@ const JobDetail = () => {
     );
   }
 
-  const customer = mockCustomers.find((c) => {
-    return c.customerId === order.customerId;
-  });
   const s = STATUS[order.status];
   const doneLog = getLog(order, "completed");
   let itemCount = 0;
@@ -77,14 +75,14 @@ const JobDetail = () => {
         <section className="flex flex-col gap-2.5 rounded-2xl border border-solid border-line bg-white p-[15px]">
           <div className="flex items-center gap-3">
             <div className="flex min-w-0 flex-1 flex-col">
-              <b className="text-base font-semibold">{customer?.displayName}</b>
+              <b className="text-base font-semibold">{order.customerName || order.deliveryPhone}</b>
               <span className="text-[13px] text-ink-2">
                 จ่ายแล้วด้วยพร้อมเพย์
               </span>
             </div>
             <Button
               icon={<PhoneOutlined />}
-              href={`tel:${customer?.phone}`}
+              href={`tel:${order.deliveryPhone}`}
               className="c-soft flex items-center px-4"
             >
               โทร
@@ -110,7 +108,7 @@ const JobDetail = () => {
           ))}
         </section>
         <a
-          href={`tel:${mockShop.phone}`}
+          href={`tel:${batch.shopPhone}`}
           className="self-center p-2 text-sm font-semibold text-brand-text"
         >
           ติดต่อลูกค้าไม่ได้? โทรแจ้งร้าน
@@ -120,4 +118,4 @@ const JobDetail = () => {
   );
 };
 
-export default JobDetail;
+export default withLoad(JobDetail, ({ token }) => loadBatch(token));

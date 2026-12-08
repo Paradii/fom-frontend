@@ -979,7 +979,10 @@ export const loadBatch = async (token) => {
     const resp = await api.get("/delivery-batches/scan", { token });
     const batch = {
       batchId: resp.batchId,
-      batchCode: `R-${String(resp.batchId).padStart(2, "0")}`,
+      batchCode:
+        resp.batchCode || `R-${String(resp.batchId).padStart(2, "0")}`,
+      shopName: resp.shopName || "",
+      shopPhone: resp.shopPhone || "",
       token,
       orderIds: resp.orders.map((o) => o.orderId),
       status: resp.status,
@@ -992,7 +995,11 @@ export const loadBatch = async (token) => {
         orderId: o.orderId,
         status: o.status,
         customerId: null,
-        items: [],
+        customerName: o.customerName || "",
+        items: (o.items || []).map((item) => ({
+          quantity: item.quantity,
+          menuName: item.menuName,
+        })),
         deliveryAddress: o.deliveryAddress.addressText,
         addressLabel: o.deliveryAddress.label,
         addressNote: o.deliveryAddress.landmark || "",
@@ -1000,6 +1007,9 @@ export const loadBatch = async (token) => {
         deliveryLatitude: o.deliveryAddress.latitude,
         deliveryLongitude: o.deliveryAddress.longitude,
         batchId: resp.batchId,
+        statusLogs: o.completedAt
+          ? [{ status: "completed", at: o.completedAt, by: "คนส่ง" }]
+          : [],
       };
       const index = mockOrders.findIndex((x) => x.orderId === o.orderId);
       if (index >= 0) mockOrders[index] = { ...mockOrders[index], ...order };
@@ -1034,11 +1044,23 @@ export const fetchSaveDelivery = async (payload) => {
       const proofImageUrl = await uploadImage(payload.photoUrl);
       await api.post(
         `/deliveries/${payload.orderId}/complete`,
-        { proofImageUrl, deliveryNote: payload.note || null },
+        {
+          proofImageUrl,
+          proofTakenAt: payload.takenAt,
+          proofTimeSource: payload.timeSource,
+          deliveryNote: payload.note || null,
+        },
         { token: getRiderToken(payload.token) },
       );
       const order = mockOrders.find((o) => o.orderId === payload.orderId);
-      if (order) order.status = "completed";
+      if (order) {
+        order.status = "completed";
+        order.statusLogs.push({
+          status: "completed",
+          at: new Date().toISOString(),
+          by: "คนส่ง",
+        });
+      }
     }
     return ok();
   } catch (err) {
